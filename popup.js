@@ -15,78 +15,99 @@ function resolveCourseLevel(raw) {
 
 // 填寫「學習自評」區塊，回傳實際填寫的題數
 function fillSelfEvaluation() {
-    const radios = Array.from(document.querySelectorAll('input[id^="id_t1_"][type="radio"]'));
     const groups = new Map();
+    for (const radio of document.querySelectorAll('input[type="radio"][id^="id_t1_"]:enabled')) {
+        if (!radio.name) continue;
+        // 未指定 value 時，radio.value 會回傳 "on"。
+        const raw = radio.getAttribute('value')?.trim();
+        const value = raw && Number.isFinite(Number(raw)) ? Number(raw) : Number(radio.id.match(/_g(\d+)/)?.[1]);
+        if (!Number.isFinite(value)) continue;
 
-    radios.forEach((radio) => {
-        const name = radio.name || radio.getAttribute('name');
-        if (!name) return;
-        if (!groups.has(name)) {
-            groups.set(name, []);
+        if (!groups.has(radio.form)) groups.set(radio.form, new Map());
+        const formGroups = groups.get(radio.form);
+        if (!formGroups.has(radio.name) || value > formGroups.get(radio.name).value) {
+            formGroups.set(radio.name, { radio, value });
         }
-        groups.get(name).push(radio);
-    });
+    }
 
     let filled = 0;
-    groups.forEach((list) => {
-        let target = null;
-        list.forEach((radio) => {
-            const idMatch = radio.id.match(/_g(\d+)/);
-            const numericValue = Number(radio.value || (idMatch ? idMatch[1] : NaN));
-            if (Number.isNaN(numericValue)) return;
-
-            if (!target || numericValue > target.value) {
-                target = { radio, value: numericValue };
+    for (const formGroups of groups.values()) {
+        for (const { radio } of formGroups.values()) {
+            if (!radio.checked) {
+                radio.checked = true;
+                radio.dispatchEvent(new Event('input', { bubbles: true }));
+                radio.dispatchEvent(new Event('change', { bubbles: true }));
             }
-        });
-
-        if (target) {
-            target.radio.checked = true;
-            filled += 1;
+            filled++;
         }
-    });
-
+    }
     return filled;
 }
 
-// 填寫「課程意見調查」區塊：依滑桿選擇 1~5 分，回傳實際填寫的題數
 function fillCourseSurvey(level) {
-    const questions = document.querySelectorAll('#part2 .jumbotron');
-    const levelString = String(level);
+    if (!Number.isInteger(level) || level < 1 || level > 5) return 0;
+    const survey = document.querySelector('#part2');
+    if (!survey) return 0;
 
-    let filled = 0;
-    questions.forEach((question) => {
-        let radioButton = question.querySelector(`input[type="radio"][id$="_g${levelString}"]`);
-        if (!radioButton) {
-            radioButton = question.querySelector(`input[type="radio"][value="${levelString}"]`);
-        }
-        if (!radioButton) {
-            radioButton = question.querySelector(`input[type="radio"][id*="_g${levelString}"]`);
-        }
-
-        if (radioButton) {
-            radioButton.checked = true;
-            filled += 1;
-            const reasonCheckboxName = 'qq' + radioButton.id.substring(2);
-            const reasonCheckboxes = document.querySelectorAll(`input[type="checkbox"][name="${reasonCheckboxName}"]`);
-            reasonCheckboxes.forEach((checkbox) => {
-                checkbox.checked = true;
-            });
-        }
-    });
-
-    const commentsTextarea = document.querySelector('textarea[name="n_textComments"]');
-    if (commentsTextarea) {
-        const commentByLevel = {
-            5: '泰鼎了！',
-            4: '不差太還差一點，像極了我的成績。',
-            3: '掉進水裡撲通撲通，但還能游回來。',
-            2: '肯定有什麼誤會。',
-            1: '六星好評。'
-        };
-        commentsTextarea.value = commentByLevel[level] || '';
+    // executeScript 每次重新建立函式。以擴充功能隔離環境記住同一份文件中自動填入的內容。
+    const state = (globalThis.ntnuAutofill ??= { reasons: new WeakSet(), comments: new WeakMap() });
+    const forms = new Set();
+    function notify(field) {
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
+    const comments = Array.from(document.querySelectorAll('textarea[name="n_textComments"]'));
+    const score = (radio) => radio.id.match(/_g(\d+)/)?.[1] ?? radio.getAttribute('value');
+    let filled = 0;
+    for (const question of survey.querySelectorAll('.jumbotron')) {
+        const radios = Array.from(question.querySelectorAll('input[type="radio"]'));
+        const target = radios.find((radio) => score(radio) === String(level) && radio.matches(':enabled'));
+        if (!target) continue;
+        const form = target.form;
+        if (!/^id_.+_g\d+/.test(target.id) && !comments.some((field) => field.form === form)) continue;
+
+        if (!target.checked) {
+            target.checked = true;
+            notify(target);
+        }
+        if (!target.checked) continue;
+        filled++;
+        forms.add(form);
+
+        for (const radio of radios) {
+            if (!radio.id || radio.name !== target.name || radio.form !== form) continue;
+            for (const box of document.getElementsByName('qq' + radio.id.slice(2))) {
+                if (!box.matches('input[type="checkbox"]:enabled') || box.form !== form) continue;
+                if (radio === target && !box.checked) {
+                    box.checked = true;
+                    notify(box);
+                    state.reasons.add(box);
+                    // 使用者手動更動後，後續切換分數不再清除這個選項。
+                    box.addEventListener('change', () => state.reasons.delete(box), { once: true });
+                } else if (radio !== target && state.reasons.delete(box) && box.checked) {
+                    box.checked = false;
+                    notify(box);
+                }
+            }
+        }
+    }
+
+    const commentByLevel = {
+        5: '泰鼎了！',
+        4: '不差太還差一點，像極了我的成績。',
+        3: '掉進水裡撲通撲通，但還能游回來。',
+        2: '肯定有什麼誤會。',
+        1: '六星好評。'
+    };
+    for (const field of comments) {
+        if (!forms.has(field.form) || field.matches(':disabled, [readonly]')) continue;
+        if (state.comments.has(field) ? field.value !== state.comments.get(field) : field.value !== '') continue;
+        if (field.value === commentByLevel[level]) continue;
+        field.value = commentByLevel[level];
+        state.comments.set(field, field.value);
+        notify(field);
+    }
     return filled;
 }
 
@@ -144,19 +165,15 @@ async function runInPage(func, args, onDone) {
     }
 }
 
-// 監聽學習自評：全部符合
-document.getElementById('self-pass').addEventListener('click', () => {
+// 兩個學習自評按鈕都選擇最高分。
+function handleSelfEvaluation() {
     runInPage(fillSelfEvaluation, [], (count) => {
         showStatus(count > 0 ? `學習自評已填寫 ${count} 題` : '找不到可填寫的學習自評欄位');
     });
-});
+}
 
-// 監聽學習自評：全部不符合
-document.getElementById('self-fail').addEventListener('click', () => {
-    runInPage(fillSelfEvaluation, [], (count) => {
-        showStatus(count > 0 ? `學習自評已填寫 ${count} 題` : '找不到可填寫的學習自評欄位');
-    });
-});
+document.getElementById('self-pass').addEventListener('click', handleSelfEvaluation);
+document.getElementById('self-fail').addEventListener('click', handleSelfEvaluation);
 
 // 更新滑桿標籤文字
 const courseSlider = document.getElementById('course-slider');
