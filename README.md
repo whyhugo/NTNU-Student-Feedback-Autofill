@@ -25,7 +25,7 @@
 
 1.  **下載專案**
     * 你可以 `git clone https://github.com/whyhugo/NTNU-Student-Feedback-Autofill.git`
-    * 或者直接點擊此 Repo 右下角的 `Releases`，選擇最新的版本 Download `Source code (.zip)`，然後解壓縮。
+    * 或從 [Releases](https://github.com/whyhugo/NTNU-Student-Feedback-Autofill/releases/latest) 下載最新版 ZIP 並解壓縮。Firefox 支援從 v1.3.0 開始。
 
 2.  **開啟瀏覽器擴充功能頁面**
     * **Chrome**: 在網址列輸入 `chrome://extensions`
@@ -44,6 +44,9 @@
     * 如果沒有錯誤，你應該能在瀏覽器的工具列上看到這個擴充功能的圖示。
     * 也可以在你的瀏覽器工具列 icon 當中，開啟擴充功能列表來將此工具釘選，方便下一次使用。 
 
+> [!NOTE]
+> Firefox 109 以上可暫時載入本擴充功能。重新啟動 Firefox 後，請回到 `about:debugging#/runtime/this-firefox`，再次載入解壓縮資料夾中的 `manifest.json`。
+
 ## Usage
 
 1. 進入師大學生教務系統 → 點選「期末課程意見調查登錄」
@@ -51,7 +54,13 @@
 3. 點擊瀏覽器工具列上的擴充功能圖示
 4. 根據需求進行選擇
 5. 自動填寫完成！（提示訊息會直接顯示在擴充功能畫面下方）
-6. 按下頁面上的「提交表單」按鈕。
+6. 檢查評分、詳細原因及評語，確認後手動提交表單。
+
+> 套用課程意見會覆蓋建議欄原有的文字。請先套用評分，再撰寫個人評語。若更改評分，請重新檢查已勾選的詳細原因。
+
+## 第三方套件
+
+`browser-polyfill.min.js` 來自 Mozilla [webextension-polyfill 0.12.0](https://www.npmjs.com/package/webextension-polyfill/v/0.12.0) 的 `dist/` 目錄，採用 [MPL 2.0](https://www.mozilla.org/MPL/2.0/) 授權。
 
 ## Contributing
 
